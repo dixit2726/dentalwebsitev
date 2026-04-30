@@ -146,13 +146,23 @@ const galleryVideos = document.querySelectorAll('.gallery-item video');
 if (galleryVideos.length > 0) {
   const videoObserver = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
+      const vid = entry.target;
       if (entry.isIntersecting) {
-        entry.target.play().catch(() => {}); // Catch block for browsers that block autoplay
+        if (vid.paused) {
+          // Delay playback slightly to allow reveal animation to settle
+          setTimeout(() => {
+            if (vid.closest('.reveal-up').classList.contains('visible')) {
+              vid.play().catch(() => {});
+            }
+          }, 350);
+        }
       } else {
-        entry.target.pause();
+        if (!vid.paused) {
+          vid.pause();
+        }
       }
     });
-  }, { threshold: 0.2 });
+  }, { threshold: 0.1 });
 
   galleryVideos.forEach(vid => videoObserver.observe(vid));
 }
@@ -193,8 +203,13 @@ if (galleryItems.length > 0 && lightbox && lightboxImg) {
       lightboxImg.style.display = 'none';
       if (lightboxVid) {
         lightboxVid.style.display = 'block';
-        lightboxVid.src = src;
-        lightboxVid.play();
+        if (lightboxVid.src !== src) {
+          lightboxVid.src = src;
+          lightboxVid.load(); // Ensure it reloads for the new source
+        }
+        lightboxVid.play().catch(err => {
+          console.warn("Video play failed:", err);
+        });
       }
     } else {
       if (lightboxVid) {
@@ -223,16 +238,32 @@ if (galleryItems.length > 0 && lightbox && lightboxImg) {
   lightbox.addEventListener('click', e => { if (e.target === lightbox) closeLightbox(); });
 
   if (lightboxPrev) {
-    lightboxPrev.addEventListener('click', () => {
+    lightboxPrev.addEventListener('click', (e) => {
+      e.stopPropagation();
       openLightbox((currentGallery - 1 + gallerySrcs.length) % gallerySrcs.length);
     });
   }
 
   if (lightboxNext) {
-    lightboxNext.addEventListener('click', () => {
+    lightboxNext.addEventListener('click', (e) => {
+      e.stopPropagation();
       openLightbox((currentGallery + 1) % gallerySrcs.length);
     });
   }
+
+  // Swipe support for Lightbox
+  let lbTouchStart = 0;
+  lightbox.addEventListener('touchstart', e => {
+    lbTouchStart = e.touches[0].clientX;
+  }, { passive: true });
+
+  lightbox.addEventListener('touchend', e => {
+    const dx = e.changedTouches[0].clientX - lbTouchStart;
+    if (Math.abs(dx) > 50) {
+      if (dx < 0 && lightboxNext) lightboxNext.click();
+      if (dx > 0 && lightboxPrev) lightboxPrev.click();
+    }
+  }, { passive: true });
 
   document.addEventListener('keydown', e => {
     if (!lightbox.classList.contains('open')) return;
